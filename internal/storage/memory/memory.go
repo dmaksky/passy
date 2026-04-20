@@ -79,15 +79,11 @@ Loop:
 				resp = &response{nil, nil}
 
 			}
-			go deliver(resp, req.response)
+			req.response <- resp
 		}
 	}
 
 	close(s.done)
-}
-
-func deliver(resp *response, ch chan *response) {
-	ch <- resp
 }
 
 func (s *Storage) Save(secret *secret.Secret) error {
@@ -96,7 +92,7 @@ func (s *Storage) Save(secret *secret.Secret) error {
 		token: secret.Token,
 		secret: secret,
 		now: time.Now().UTC(),
-		response: make(chan *response),
+		response: make(chan *response, 1),
 	}
 
 	select {
@@ -114,7 +110,7 @@ func (s *Storage) ConsumeByToken(token string, now time.Time) (*secret.Secret, e
 		requestType: readRequest,
 		token: token,
 		secret: nil,
-		response: make(chan *response),
+		response: make(chan *response, 1),
 		now: now,
 	}
 
