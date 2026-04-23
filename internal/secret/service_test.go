@@ -5,19 +5,63 @@ import (
 	"time"
 
 	"github.com/dmaksky/passy/internal/model"
+	"github.com/dmaksky/passy/internal/errors"
 )
 
 type testStorage struct {
 	entries map[string]*model.Secret
 }
 
-func (t *testStorage) SaveSecret(secret *model.Secret) error {
-	t.entries[secret.token]
+func (ts *testStorage) SaveSecret(secret *model.Secret) error {
+	if _, ok := ts.entries[secret.Token]; ok {
+		return errors.ErrTokenAlreadyExists
+	}
+
+	ts.entries[secret.Token] = secret
+	return nil
 }
 
-func prepareMemo(m *Storage, secrets []*model.Secret) {
+func (t *testStorage) ConsumeByToken(token string, now time.Time) (*model.Secret, error) {
+	s, ok := t.entries[token]
+	if !ok {
+		return nil, errors.ErrNotFound
+	}
+
+	if s.Expired(now) {
+		return nil, errors.ErrExpired
+	}
+
+	if s.Viewed {
+		return nil, errors.ErrAlreadyViewed
+	}
+
+	return s, nil
+}
+
+func prepareStorage(ts *testStorage, secrets []*model.Secret) {
 	for _, secret := range secrets {
-		m.entries[secret.Token] = secret
+		ts.entries[secret.Token] = secret
+	}
+}
+
+func TestCreateSecret(t *testing.T) {
+	tests := []struct{
+		name string
+		ttl time.Duration
+		content string
+		want error
+	}{
+		{
+			"Create secret with invalid TTL",
+			-10 * time.Minute,
+			"qwerty",
+			errors.ErrInvalidTTL,
+		},
+		{
+			"
+		}
+	}
+
 	}
 }
 
@@ -32,7 +76,7 @@ func TestSave(t *testing.T) {
 	expiredAt := createAt.Add(5 * time.Minute)
 
 	tests := []struct{
-name string
+		name string
 		memoClosed bool
 		initSecrets []*secret.Secret
 		input *secret.Secret
@@ -124,7 +168,7 @@ name string
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			memo := NewStorage()
-			prepareMemo(memo, tt.initSecrets)
+			prepareStorage(memo, tt.initSecrets)
 			if tt.memoClosed {
 				memo.Close()
 			}
@@ -271,7 +315,7 @@ func TestConsumeByToken(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			memo := NewStorage()
-			prepareMemo(memo, tt.initSecrets)
+			prepareStorage(memo, tt.initSecrets)
 			if tt.memoClosed {
 				memo.Close()
 			}
@@ -304,7 +348,7 @@ func TestConsumeByTokenTransitions(t *testing.T) {
 		memo := NewStorage()
 		defer memo.Close()
 
-		prepareMemo(memo, []*secret.Secret{sec})
+		prepareStorage(memo, []*secret.Secret{sec})
 
 		got, err := memo.ConsumeByToken(sec.Token, now)
 		if err != nil || got == nil || got.Content != sec.Content {
@@ -330,7 +374,7 @@ func TestConsumeByTokenTransitions(t *testing.T) {
 		memo := NewStorage()
 		defer memo.Close()
 
-		prepareMemo(memo, []*secret.Secret{sec})
+		prepareStorage(memo, []*secret.Secret{sec})
 		got, err := memo.ConsumeByToken(sec.Token, now)
 		if err == nil || got != nil {
 			t.Errorf("first ConsumebyToken() value: %v, error: %v, want: %v, %v",

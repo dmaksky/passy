@@ -74,9 +74,12 @@ Loop:
 				}
 
 			case createRequest:
-				s.entries[req.token] = req.secret
-				resp = &response{nil, nil}
-
+				if _, ok := s.entries[req.token]; ok {
+					resp = &response{nil, errors.ErrTokenAlreadyExists}
+				} else {
+					s.entries[req.token] = req.secret
+					resp = &response{nil, nil}
+				}
 			}
 			req.response <- resp
 		}
@@ -100,8 +103,8 @@ func (s *MemoryStorage) SaveSecret(secret *model.Secret) error {
 	case s.requests <- req:
 	}
 
-	_ = <- req.response
-	return nil
+	resp := <- req.response
+	return resp.err
 }
 
 func (s *MemoryStorage) ConsumeByToken(token string, now time.Time) (*model.Secret, error) {
