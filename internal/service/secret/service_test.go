@@ -1,13 +1,21 @@
-package memory
+package secret
 
 import (
 	"testing"
 	"time"
 
-	"github.com/dmaksky/passy/internal/secret"
+	"github.com/dmaksky/passy/internal/model"
 )
 
-func prepareMemo(m *Storage, secrets []*secret.Secret) {
+type testStorage struct {
+	entries map[string]*model.Secret
+}
+
+func (t *testStorage) SaveSecret(secret *model.Secret) error {
+	t.entries[secret.token]
+}
+
+func prepareMemo(m *Storage, secrets []*model.Secret) {
 	for _, secret := range secrets {
 		m.entries[secret.Token] = secret
 	}
@@ -15,7 +23,7 @@ func prepareMemo(m *Storage, secrets []*secret.Secret) {
 
 func TestSave(t *testing.T) {
 	type Want struct {
-		secret *secret.Secret
+		secret *model.Secret
 		err error
 	}
 
@@ -24,7 +32,7 @@ func TestSave(t *testing.T) {
 	expiredAt := createAt.Add(5 * time.Minute)
 
 	tests := []struct{
-		name string
+name string
 		memoClosed bool
 		initSecrets []*secret.Secret
 		input *secret.Secret

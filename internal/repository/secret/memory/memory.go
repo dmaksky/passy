@@ -2,9 +2,10 @@ package memory
 
 import (
 	"time"
-	"errors"
+	"fmt"
 
-	"github.com/dmaksky/passy/internal/secret"
+	"github.com/dmaksky/passy/internal/model"
+	"github.com/dmaksky/passy/internal/errors"
 )
 
 const (
@@ -12,31 +13,29 @@ const (
 	createRequest
 )
 
-var ErrClosed = errors.New("storage closed")
-
 type response struct {
-	secret *secret.Secret
+	secret *model.Secret
 	err error
 }
 
 type request struct {
 	requestType int
 	now time.Time
-	secret *secret.Secret
+	secret *model.Secret
 	token string
 	response chan *response
 }
 
-type Storage struct {
-	entries map[string]*secret.Secret
+type MemoryStorage struct {
+	entries map[string]*model.Secret
 	requests chan *request
 	done chan struct{}
 	shutdown chan struct{}
 }
 
-func NewStorage() *Storage {
-	s := &Storage{
-		entries: make(map[string]*secret.Secret),
+func NewMemoryStorage() *MemoryStorage {
+	s := &MemoryStorage{
+		entries: make(map[string]*model.Secret),
 		requests: make(chan *request),
 		shutdown: make(chan struct{}),
 		done: make(chan struct{}),
@@ -47,7 +46,7 @@ func NewStorage() *Storage {
 	return s
 }
 
-func (s *Storage) server() {
+func (s *MemoryStorage) server() {
 Loop:
 	for {
 		select {
@@ -62,12 +61,12 @@ Loop:
 			case readRequest:
 				switch {
 					case !ok:
-						resp = &response{nil, secret.ErrNotFound}
+						resp = &response{nil, errors.ErrNotFound}
 					case sec.Expired(req.now):
-						resp = &response{nil, secret.ErrExpired}
+						resp = &response{nil, errors.ErrExpired}
 						delete(s.entries, req.token)
 					case sec.Viewed:
-						resp = &response{nil, secret.ErrAlreadyViewed}
+						resp = &response{nil, errors.ErrAlreadyViewed}
 					default:
 						sec.Viewed = true
 						s.entries[req.token] = sec
@@ -86,7 +85,7 @@ Loop:
 	close(s.done)
 }
 
-func (s *Storage) Save(secret *secret.Secret) error {
+func (s *MemoryStorage) SaveSecret(secret *model.Secret) error {
 	req := &request{
 		requestType: createRequest,
 		token: secret.Token,
@@ -97,7 +96,7 @@ func (s *Storage) Save(secret *secret.Secret) error {
 
 	select {
 	case <-s.shutdown:
-		return ErrClosed
+		return fmt.Errorf("storage closed")
 	case s.requests <- req:
 	}
 
@@ -105,7 +104,7 @@ func (s *Storage) Save(secret *secret.Secret) error {
 	return nil
 }
 
-func (s *Storage) ConsumeByToken(token string, now time.Time) (*secret.Secret, error) {
+func (s *MemoryStorage) ConsumeByToken(token string, now time.Time) (*model.Secret, error) {
 	req := &request{
 		requestType: readRequest,
 		token: token,
@@ -116,7 +115,7 @@ func (s *Storage) ConsumeByToken(token string, now time.Time) (*secret.Secret, e
 
 	select {
 	case <-s.shutdown:
-		return nil, ErrClosed
+		return nil, fmt.Errorf("storage closed")
 	case s.requests <- req:
 	}
 
@@ -124,7 +123,7 @@ func (s *Storage) ConsumeByToken(token string, now time.Time) (*secret.Secret, e
 	return resp.secret, resp.err
 }
 
-func (s *Storage) Close() {
+func (s *MemoryStorage) Close() {
 	select {
 	case <- s.shutdown:
 		return

@@ -5,6 +5,8 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"fmt"
+
+	"github.com/dmaksky/passy/internal/model"
 )
 
 const (
@@ -27,7 +29,7 @@ func (s *Service) CreateSecret(ttl time.Duration, content string) (string, error
 
 	now := time.Now().UTC()
 
-	secret := &Secret{
+	secret := &model.Secret{
 		Token: token,
 		ExpiredAt: now.Add(ttl),
 		CreatedAt: now,
@@ -35,7 +37,7 @@ func (s *Service) CreateSecret(ttl time.Duration, content string) (string, error
 		Viewed: false,
 	}
 
-	if err = s.repo.Save(secret); err != nil {
+	if err = s.repo.SaveSecret(secret); err != nil {
 		return "", err
 	}
 
@@ -43,7 +45,7 @@ func (s *Service) CreateSecret(ttl time.Duration, content string) (string, error
 }
 
 func (s *Service) RevealSecret(token string) (string, error) {
-	secret, err := s.repo.ConsumeByToken(token, time.Now().UTC())
+	secret, err := s.repo.ConsumeSecretByToken(token, time.Now().UTC())
 	if err != nil {
 		return "", err
 	}
