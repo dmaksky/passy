@@ -92,7 +92,6 @@ func TestCreateSecret(t *testing.T) {
 		content string
 	}
 	type Want struct {
-		token string
 		secret *Secret
 		err   error
 	}
@@ -117,7 +116,6 @@ func TestCreateSecret(t *testing.T) {
 				content: "qwerty",
 			},
 			Want{
-				token: "",
 				err: ErrInvalidTTL,
 				secret: nil,
 			},
@@ -134,15 +132,8 @@ func TestCreateSecret(t *testing.T) {
 				content: "qwerty",
 			},
 			Want{
-				token: "",
 				err: ErrTokenAlreadyExists,
-				secret: &Secret{
-					CreatedAt: now,
-					ExpiredAt: now.Add(ttl),
-					Token:     token,
-					Content:   "qwerty",
-					Viewed:    false,
-				},
+				secret: nil,
 			},
 			getNowFunc(now),
 			getNewTokenFunc(token, nil),
@@ -157,15 +148,8 @@ func TestCreateSecret(t *testing.T) {
 				content: "qwerty",
 			},
 			Want{
-				token: "",
 				err: ErrStorage,
-				secret: &Secret{
-					CreatedAt: now,
-					ExpiredAt: now.Add(ttl),
-					Token:     token,
-					Content:   "qwerty",
-					Viewed:    false,
-				},
+				secret: nil,
 			},
 			getNowFunc(now),
 			getNewTokenFunc(token, nil),
@@ -178,7 +162,6 @@ func TestCreateSecret(t *testing.T) {
 				content: "qwerty",
 			},
 			Want{
-				token: token,
 				err: nil,
 				secret: &Secret{
 					CreatedAt: now,
@@ -199,7 +182,6 @@ func TestCreateSecret(t *testing.T) {
 				content: "qwerty",
 			},
 			Want{
-				token: "",
 				err: ErrTokenCreation,
 				secret: nil,
 			},
@@ -214,22 +196,16 @@ func TestCreateSecret(t *testing.T) {
 			serv.now = tt.now
 			serv.newToken = tt.newToken
 
-			token, err := serv.CreateSecret(tt.input.ttl, tt.input.content)
+			secret, err := serv.CreateSecret(tt.input.ttl, tt.input.content)
 
-			if token != tt.want.token || !errors.Is(err, tt.want.err) {
-				t.Errorf("Service.CreateSecret(%s, %s) = %s, %s, want: %s, %s",
-					tt.input.ttl, tt.input.content,
-					token, err,
-					tt.want.token, tt.want.err,
-				)
-			}
-
-			secret := tt.repo.secret
 			if (secret == nil) != (tt.want.secret == nil) ||
-				((secret != nil) && (*secret != *tt.want.secret)) {
-				t.Errorf("Service.CreateSecret(%s, %s): construct %v, want %v",
+				((secret != nil) && (*secret != *tt.want.secret)) ||
+				!errors.Is(err, tt.want.err) {
+				t.Errorf("Service.CreateSecret(%s, %s) = %v, %s, want: %v, %s",
 					tt.input.ttl, tt.input.content,
-					secret, tt.want.secret)
+					secret, err,
+					tt.want.secret, tt.want.err,
+				)
 			}
 		})
 	}
@@ -237,7 +213,7 @@ func TestCreateSecret(t *testing.T) {
 
 func TestRevealSecret(t *testing.T) {
 	type Want struct {
-		content string
+		secret *Secret
 		now time.Time
 		err   error
 	}
@@ -268,7 +244,13 @@ func TestRevealSecret(t *testing.T) {
 			token,
 			Want{
 				now: now,
-				content: "qwerty",
+				secret: &Secret{
+					CreatedAt: now,
+					ExpiredAt: now.Add(ttl),
+					Token:     token,
+					Content:   "qwerty",
+					Viewed:    false,
+				},
 				err: nil,
 			},
 			getNowFunc(now),
@@ -289,7 +271,7 @@ func TestRevealSecret(t *testing.T) {
 			token,
 			Want{
 				now: now,
-				content: "",
+				secret: nil,
 				err: ErrExpired,
 			},
 			getNowFunc(now),
@@ -303,13 +285,15 @@ func TestRevealSecret(t *testing.T) {
 			serv.now = tt.now
 			serv.newToken = tt.newToken
 
-			content, err := serv.RevealSecret(tt.token)
+			secret, err := serv.RevealSecret(tt.token)
 
-			if content != tt.want.content || !errors.Is(err, tt.want.err) {
-				t.Errorf("Service.RevealSecret(%s) = %s, %s, want: %s, %s",
+			if (secret == nil) != (tt.want.secret == nil) ||
+				((secret != nil) && (*secret != *tt.want.secret)) ||
+				!errors.Is(err, tt.want.err) {
+				t.Errorf("Service.RevealSecret(%s) = %v, %s, want: %v, %s",
 					tt.token,
-					content, err,
-					tt.want.content, tt.want.err,
+					secret, err,
+					tt.want.secret, tt.want.err,
 				)
 			}
 
