@@ -5,9 +5,6 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"fmt"
-
-	"github.com/dmaksky/passy/internal/model"
-	"github.com/dmaksky/passy/internal/errors"
 )
 
 const (
@@ -36,7 +33,7 @@ func (s *Service) CreateSecret(ttl time.Duration, content string) (string, error
 
 	now := time.Now().UTC()
 
-	secret := &model.Secret{
+	secret := &Secret{
 		Token: token,
 		ExpiredAt: now.Add(ttl),
 		CreatedAt: now,
@@ -70,7 +67,7 @@ func generateToken() (string, error) {
 
 func validateCreateSecret(ttl time.Duration, content string) error {
 	if validateTTL(ttl) {
-		return errors.ErrInvalidTTL
+		return ErrInvalidTTL
 	}
 
 	return nil

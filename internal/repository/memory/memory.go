@@ -4,8 +4,7 @@ import (
 	"time"
 	"fmt"
 
-	"github.com/dmaksky/passy/internal/model"
-	"github.com/dmaksky/passy/internal/errors"
+	"github.com/dmaksky/passy/internal/secret"
 )
 
 const (
@@ -14,20 +13,20 @@ const (
 )
 
 type response struct {
-	secret *model.Secret
+	secret *secret.Secret
 	err error
 }
 
 type request struct {
 	requestType int
 	now time.Time
-	secret *model.Secret
+	secret *secret.Secret
 	token string
 	response chan *response
 }
 
 type MemoryStorage struct {
-	entries map[string]*model.Secret
+	entries map[string]*secret.Secret
 	requests chan *request
 	done chan struct{}
 	shutdown chan struct{}
@@ -35,7 +34,7 @@ type MemoryStorage struct {
 
 func NewMemoryStorage() *MemoryStorage {
 	s := &MemoryStorage{
-		entries: make(map[string]*model.Secret),
+		entries: make(map[string]*secret.Secret),
 		requests: make(chan *request),
 		shutdown: make(chan struct{}),
 		done: make(chan struct{}),
@@ -61,12 +60,12 @@ Loop:
 			case readRequest:
 				switch {
 					case !ok:
-						resp = &response{nil, errors.ErrNotFound}
+						resp = &response{nil, secret.ErrNotFound}
 					case sec.Expired(req.now):
-						resp = &response{nil, errors.ErrExpired}
+						resp = &response{nil, secret.ErrExpired}
 						delete(s.entries, req.token)
 					case sec.Viewed:
-						resp = &response{nil, errors.ErrAlreadyViewed}
+						resp = &response{nil, secret.ErrAlreadyViewed}
 					default:
 						sec.Viewed = true
 						s.entries[req.token] = sec
@@ -75,7 +74,7 @@ Loop:
 
 			case createRequest:
 				if _, ok := s.entries[req.token]; ok {
-					resp = &response{nil, errors.ErrTokenAlreadyExists}
+					resp = &response{nil, secret.ErrTokenAlreadyExists}
 				} else {
 					s.entries[req.token] = req.secret
 					resp = &response{nil, nil}
@@ -88,7 +87,7 @@ Loop:
 	close(s.done)
 }
 
-func (s *MemoryStorage) SaveSecret(secret *model.Secret) error {
+func (s *MemoryStorage) SaveSecret(secret *secret.Secret) error {
 	req := &request{
 		requestType: createRequest,
 		token: secret.Token,
@@ -107,7 +106,7 @@ func (s *MemoryStorage) SaveSecret(secret *model.Secret) error {
 	return resp.err
 }
 
-func (s *MemoryStorage) ConsumeByToken(token string, now time.Time) (*model.Secret, error) {
+func (s *MemoryStorage) ConsumeByToken(token string, now time.Time) (*secret.Secret, error) {
 	req := &request{
 		requestType: readRequest,
 		token: token,
