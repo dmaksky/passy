@@ -24,21 +24,22 @@ func NewService(repo Repository) *Service {
 	}
 	return &Service{
 		repo: repo,
-		now: time.Now().UTC,
+		now: func() time.Time { return time.Now().UTC() },
 		newToken: generateToken,
 	}
 }
 
 func (s *Service) CreateSecret(ttl time.Duration, content string) (string, error) {
+	if err := validateCreateSecret(ttl, content); err != nil {
+		return "", fmt.Errorf("create secret: %w", err)
+	}
+
 	token, err := s.newToken()
 
 	if err != nil {
 		return "", fmt.Errorf("create secret: %w", err)
 	}
 
-	if err := validateCreateSecret(ttl, content); err != nil {
-		return "", fmt.Errorf("create secret: %w", err)
-	}
 
 	now := s.now()
 
@@ -58,7 +59,7 @@ func (s *Service) CreateSecret(ttl time.Duration, content string) (string, error
 }
 
 func (s *Service) RevealSecret(token string) (string, error) {
-	secret, err := s.repo.ConsumeSecretByToken(token, time.Now().UTC())
+	secret, err := s.repo.ConsumeSecretByToken(token, s.now())
 	if err != nil {
 		return "", fmt.Errorf("reveal secret: %w", err)
 	}
