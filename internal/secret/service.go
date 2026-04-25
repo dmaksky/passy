@@ -13,25 +13,34 @@ const (
 
 type Service struct {
 	repo Repository
-	now func()
-	newToken func()
+	now func() time.Time
+	newToken func() (string, error)
+
 }
 
 func NewService(repo Repository) *Service {
 	if repo == nil {
 		panic("secret.NewService: nil repository")
 	}
-	return &Service{repo: repo}
+	return &Service{
+		repo: repo,
+		now: time.Now().UTC,
+		newToken: generateToken,
+	}
 }
 
 func (s *Service) CreateSecret(ttl time.Duration, content string) (string, error) {
-	token, err := generateToken()
+	token, err := s.newToken()
 
 	if err != nil {
 		return "", fmt.Errorf("create secret: %w", err)
 	}
 
-	now := time.Now().UTC()
+	if err := validateCreateSecret(ttl, content); err != nil {
+		return "", fmt.Errorf("create secret: %w", err)
+	}
+
+	now := s.now()
 
 	secret := &Secret{
 		Token: token,
@@ -66,7 +75,7 @@ func generateToken() (string, error) {
 }
 
 func validateCreateSecret(ttl time.Duration, content string) error {
-	if validateTTL(ttl) {
+	if !validateTTL(ttl) {
 		return ErrInvalidTTL
 	}
 

@@ -1,390 +1,274 @@
 package secret
 
 import (
+	"errors"
 	"testing"
 	"time"
-
-	"github.com/dmaksky/passy/internal/model"
-	"github.com/dmaksky/passy/internal/errors"
 )
 
 type testStorage struct {
-	entries map[string]*model.Secret
+	entries map[string]*Secret
 }
 
-func (ts *testStorage) SaveSecret(secret *model.Secret) error {
+func (ts *testStorage) SaveSecret(secret *Secret) error {
 	if _, ok := ts.entries[secret.Token]; ok {
-		return errors.ErrTokenAlreadyExists
+		return ErrTokenAlreadyExists
 	}
 
 	ts.entries[secret.Token] = secret
 	return nil
 }
 
-func (t *testStorage) ConsumeByToken(token string, now time.Time) (*model.Secret, error) {
+func (t *testStorage) ConsumeSecretByToken(token string, now time.Time) (*Secret, error) {
 	s, ok := t.entries[token]
 	if !ok {
-		return nil, errors.ErrNotFound
+		return nil, ErrNotFound
 	}
 
 	if s.Expired(now) {
-		return nil, errors.ErrExpired
+		return nil, ErrExpired
 	}
 
 	if s.Viewed {
-		return nil, errors.ErrAlreadyViewed
+		return nil, ErrAlreadyViewed
 	}
 
+	s.Viewed = true
 	return s, nil
 }
 
-func prepareStorage(ts *testStorage, secrets []*model.Secret) {
+func newTestStorage() *testStorage {
+	return &testStorage{entries: make(map[string]*Secret)}
+}
+
+func prepareStorage(ts *testStorage, secrets []*Secret) {
 	for _, secret := range secrets {
 		ts.entries[secret.Token] = secret
 	}
 }
 
+func getNowFunc(t time.Time) func() time.Time {
+	return func() time.Time {
+		return t
+	}
+}
+
+func getNewTokenFunc(token string) func() (string, error) {
+	return func() (string, error) {
+		return token, nil
+	}
+}
+
 func TestCreateSecret(t *testing.T) {
-	tests := []struct{
-		name string
-		ttl time.Duration
+	type Input struct {
+		ttl     time.Duration
 		content string
-		want error
+	}
+	type Want struct {
+		token string
+		err   error
+	}
+
+	token := "test token"
+	now := time.Now().UTC()
+	createAt := now
+	expiredAt := createAt.Add(5 * time.Minute)
+
+	tests := []struct {
+		name        string
+		initSecrets []*Secret
+		input       Input
+		want        Want
 	}{
 		{
 			"Create secret with invalid TTL",
-			-10 * time.Minute,
-			"qwerty",
-			errors.ErrInvalidTTL,
-		},
-		{
-			"
-		}
-	}
-
-	}
-}
-
-func TestSave(t *testing.T) {
-	type Want struct {
-		secret *model.Secret
-		err error
-	}
-
-	now := time.Now().UTC()
-	createAt := now
-	expiredAt := createAt.Add(5 * time.Minute)
-
-	tests := []struct{
-		name string
-		memoClosed bool
-		initSecrets []*secret.Secret
-		input *secret.Secret
-		want Want
-	}{
-		{
-			"Save to empty storage",
-			false,
-			[]*secret.Secret{},
-			&secret.Secret{
-				CreatedAt: createAt,
-				ExpiredAt: expiredAt,
-				Token: "1234",
-				Content: "1234",
-				Viewed: false,
-			},
-			Want{
-				&secret.Secret{
-					CreatedAt: createAt,
-					ExpiredAt: expiredAt,
-					Token: "1234",
-					Content: "1234",
-					Viewed: false,
-				},
-				nil,
-			},
-		},
-		{
-			"Save to storage different secrets with same token",
-			false,
-			[]*secret.Secret{
+			[]*Secret{
 				{
 					CreatedAt: createAt,
 					ExpiredAt: expiredAt,
-					Token: "1234",
-					Content: "",
-					Viewed: false,
+					Token:     token,
+					Content:   "First",
+					Viewed:    false,
 				},
 			},
-			&secret.Secret{
-				CreatedAt: createAt,
-				ExpiredAt: expiredAt,
-				Token: "1234",
-				Content: "1234",
-				Viewed: false,
+			Input{
+				-10 * time.Minute,
+				"qwerty",
 			},
 			Want{
-				&secret.Secret{
-					CreatedAt: createAt,
-					ExpiredAt: expiredAt,
-					Token: "1234",
-					Content: "1234",
-					Viewed: false,
-				},
-				nil,
+				"",
+				ErrInvalidTTL,
 			},
 		},
 		{
-			"Save to closed storage",
-			true,
-			[]*secret.Secret{
+			"Create secret with already saved token",
+			[]*Secret{
 				{
 					CreatedAt: createAt,
 					ExpiredAt: expiredAt,
-					Token: "1234",
-					Content: "1234",
-					Viewed: false,
+					Token:     token,
+					Content:   "First",
+					Viewed:    false,
 				},
 			},
-			&secret.Secret{
-				CreatedAt: createAt,
-				ExpiredAt: expiredAt,
-				Token: "1234",
-				Content: "1234",
-				Viewed: false,
+			Input{
+				10 * time.Minute,
+				"qwerty",
 			},
 			Want{
-				&secret.Secret{
+				"",
+				ErrTokenAlreadyExists,
+			},
+		},
+		{
+			"Successfull token creation",
+			[]*Secret{
+				{
 					CreatedAt: createAt,
 					ExpiredAt: expiredAt,
-					Token: "1234",
-					Content: "1234",
-					Viewed: false,
+					Token:     "1234",
+					Content:   "First",
+					Viewed:    false,
 				},
-				ErrClosed,
+			},
+			Input{
+				10 * time.Minute,
+				"qwerty",
+			},
+			Want{
+				token,
+				nil,
 			},
 		},
 	}
+
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			memo := NewStorage()
-			prepareStorage(memo, tt.initSecrets)
-			if tt.memoClosed {
-				memo.Close()
-			}
-			err := memo.Save(tt.input)
-			secret := memo.entries[tt.input.Token]
-			if err != tt.want.err ||
-				(secret == nil) != (tt.want.secret == nil) ||
-				(secret != nil && *secret != *tt.want.secret) {
-				t.Errorf("Storage.Save(%v) = %v, stored secret: %v, want %v, %v",
-					tt.input, err, secret, tt.want.err, tt.want.secret)
-			}
+			repo := newTestStorage()
+			serv := NewService(repo)
+			serv.now = getNowFunc(time.Now())
+			serv.newToken = getNewTokenFunc(token)
 
-			memo.Close()
+			prepareStorage(repo, tt.initSecrets)
+
+			token, err := serv.CreateSecret(tt.input.ttl, tt.input.content)
+
+			if token != tt.want.token || !errors.Is(err, tt.want.err) {
+				t.Errorf("Service.CreateToken(%s, %s) = %s, %s, want: %s, %s",
+					tt.input.ttl, tt.input.content,
+					token, err,
+					tt.want.token, tt.want.err,
+				)
+			}
 		})
 	}
 }
 
-func TestConsumeByToken(t *testing.T) {
-	type Input struct {
-		token string
-		now time.Time
-	}
-
+func TestRevealSecret(t *testing.T) {
 	type Want struct {
-		secret *secret.Secret
-		err error
+		content string
+		err   error
 	}
 
+	token := "test token"
 	now := time.Now().UTC()
 	createAt := now
 	expiredAt := createAt.Add(5 * time.Minute)
 
-	tests := []struct{
-		name string
-		memoClosed bool
-		initSecrets []*secret.Secret
-		input Input
-		want Want
+	tests := []struct {
+		name        string
+		initSecrets []*Secret
+		token       string
+		want        Want
 	}{
 		{
-			"Consume non-existent secret",
-			false,
-			[]*secret.Secret{},
-			Input{
-				"1234",
-				now,
-			},
-			Want{
-				nil,
-				secret.ErrNotFound,
-			},
-		},
-		{
-			"Consume expired secret",
-			false,
-			[]*secret.Secret{
+			"Reveal expired secret",
+			[]*Secret{
 				{
 					CreatedAt: createAt.Add(-1 * time.Hour),
 					ExpiredAt: expiredAt.Add(-1 * time.Hour),
-					Token: "1234",
-					Content: "1234",
-					Viewed: false,
+					Token:     token,
+					Content:   "First",
+					Viewed:    false,
 				},
 			},
-			Input{
-				"1234",
-				now,
-			},
+			token,
 			Want{
-				nil,
-				secret.ErrExpired,
+				"",
+				ErrExpired,
 			},
 		},
 		{
-			"Consume already viewed secret",
-			false,
-			[]*secret.Secret{
+			"Reveal already viewed secret",
+			[]*Secret{
 				{
 					CreatedAt: createAt,
 					ExpiredAt: expiredAt,
-					Token: "1234",
-					Content: "1234",
-					Viewed: true,
+					Token:     token,
+					Content:   "First",
+					Viewed:    true,
 				},
 			},
-			Input{
-				"1234",
-				now,
-			},
+			token,
 			Want{
-				nil,
-				secret.ErrAlreadyViewed,
+				"",
+				ErrAlreadyViewed,
 			},
 		},
 		{
-			"Correct consume",
-			false,
-			[]*secret.Secret{
+			"Use non-existent token",
+			[]*Secret{
 				{
 					CreatedAt: createAt,
 					ExpiredAt: expiredAt,
-					Token: "1234",
-					Content: "1234",
-					Viewed: false,
+					Token:     token,
+					Content:   "First",
+					Viewed:    false,
 				},
 			},
-			Input{
-				"1234",
-				now,
-			},
+			"12345",
 			Want{
-				&secret.Secret{
-					CreatedAt: createAt,
-					ExpiredAt: expiredAt,
-					Token: "1234",
-					Content: "1234",
-					Viewed: true,
-				},
-				nil,
+				"",
+				ErrNotFound,
 			},
 		},
 		{
-			"Consume from closed storage",
-			true,
-			[]*secret.Secret{
+			"Successfully get secret content",
+			[]*Secret{
 				{
 					CreatedAt: createAt,
 					ExpiredAt: expiredAt,
-					Token: "1234",
-					Content: "1234",
-					Viewed: false,
+					Token:     token,
+					Content:   "First",
+					Viewed:    false,
 				},
 			},
-			Input{
-				"1234",
-				now,
-			},
+			token,
 			Want{
+				"First",
 				nil,
-				ErrClosed,
 			},
 		},
 	}
+
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			memo := NewStorage()
-			prepareStorage(memo, tt.initSecrets)
-			if tt.memoClosed {
-				memo.Close()
-			}
-			secret, err := memo.ConsumeByToken(tt.input.token, tt.input.now)
-			if err != tt.want.err ||
-				(secret == nil) != (tt.want.secret == nil) ||
-				(secret != nil && *secret != *tt.want.secret) {
-				t.Errorf("Storage.Save(%v) = %v, %v, want %v, %v",
-					tt.input, secret, err,
-					tt.want.secret, tt.want.err,
+			repo := newTestStorage()
+			serv := NewService(repo)
+			serv.now = getNowFunc(time.Now())
+			serv.newToken = getNewTokenFunc(token)
+
+			prepareStorage(repo, tt.initSecrets)
+
+			content, err := serv.RevealSecret(tt.token)
+
+			if content != tt.want.content || !errors.Is(err, tt.want.err) {
+				t.Errorf("Service.RevealSecret(%s) = %s, %s, want: %s, %s",
+					tt.token,
+					content, err,
+					tt.want.content, tt.want.err,
 				)
 			}
-			memo.Close()
 		})
 	}
-}
-
-func TestConsumeByTokenTransitions(t *testing.T) {
-	now := time.Now().UTC()
-
-	sec := &secret.Secret{
-		CreatedAt: now,
-		ExpiredAt: now.Add(5 * time.Minute),
-		Token: "1234",
-		Content: "qwerty",
-		Viewed: false,
-	}
-
-	t.Run("consume twice returns already viewed on second call", func(t *testing.T) {
-		memo := NewStorage()
-		defer memo.Close()
-
-		prepareStorage(memo, []*secret.Secret{sec})
-
-		got, err := memo.ConsumeByToken(sec.Token, now)
-		if err != nil || got == nil || got.Content != sec.Content {
-			t.Errorf("first ConsumebyToken() value: %v, error: %v, want: %v, %v",
-				got, err, sec, nil,
-			)
-		}
-		got, err = memo.ConsumeByToken(sec.Token, now)
-		if err != secret.ErrAlreadyViewed{
-			t.Errorf("second ConsumeByToken() error = %v, want %v", err, secret.ErrAlreadyViewed)
-		}
-	})
-
-	sec = &secret.Secret{
-		CreatedAt: now.Add(-2 * time.Hour),
-		ExpiredAt: now.Add(-1 * time.Hour),
-		Token: "1234",
-		Content: "qwerty",
-		Viewed: false,
-	}
-
-	t.Run("expired secret becomes not found after first consume attempt", func(t *testing.T) {
-		memo := NewStorage()
-		defer memo.Close()
-
-		prepareStorage(memo, []*secret.Secret{sec})
-		got, err := memo.ConsumeByToken(sec.Token, now)
-		if err == nil || got != nil {
-			t.Errorf("first ConsumebyToken() value: %v, error: %v, want: %v, %v",
-				got, err, nil, secret.ErrExpired,
-			)
-		}
-		got, err = memo.ConsumeByToken(sec.Token, now)
-		if err != secret.ErrNotFound{
-			t.Errorf("second ConsumeByToken() error = %v, want %v", err, secret.ErrNotFound)
-		}
-
-	})
 }

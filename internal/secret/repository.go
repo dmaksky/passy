@@ -6,7 +6,7 @@ import (
 
 type Repository interface {
 	// Save secret in storage
-	SaveSecret(s *Secret) error
+	SaveSecret(secret *Secret) error
 	/* Get secret atomically
 	1. Find secret
 	2. Check expiration time
