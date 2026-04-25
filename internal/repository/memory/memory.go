@@ -2,7 +2,6 @@ package memory
 
 import (
 	"time"
-	"fmt"
 
 	"github.com/dmaksky/passy/internal/secret"
 )
@@ -98,7 +97,7 @@ func (s *MemoryStorage) SaveSecret(secret *secret.Secret) error {
 
 	select {
 	case <-s.shutdown:
-		return fmt.Errorf("storage closed")
+		return ErrMemoryStorageClosed
 	case s.requests <- req:
 	}
 
@@ -117,7 +116,7 @@ func (s *MemoryStorage) ConsumeByToken(token string, now time.Time) (*secret.Sec
 
 	select {
 	case <-s.shutdown:
-		return nil, fmt.Errorf("storage closed")
+		return nil, ErrMemoryStorageClosed
 	case s.requests <- req:
 	}
 
