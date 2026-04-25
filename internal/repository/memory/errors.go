@@ -4,4 +4,7 @@ import (
 	"errors"
 )
 
-var ErrMemoryStorageClosed = errors.New("memory storage was closed")
+var (
+	ErrClosed = errors.New("memory storage was closed")
+	ErrNilSecret = errors.New("nil secret")
+)
