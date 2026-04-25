@@ -29,15 +29,15 @@ func NewService(repo Repository) *Service {
 	}
 }
 
-func (s *Service) CreateSecret(ttl time.Duration, content string) (string, error) {
+func (s *Service) CreateSecret(ttl time.Duration, content string) (*Secret, error) {
 	if err := validateCreateSecret(ttl, content); err != nil {
-		return "", fmt.Errorf("create secret: %w", err)
+		return nil, fmt.Errorf("create secret: %w", err)
 	}
 
 	token, err := s.newToken()
 
 	if err != nil {
-		return "", fmt.Errorf("create secret: %w", err)
+		return nil, fmt.Errorf("create secret: %w", err)
 	}
 
 
@@ -52,19 +52,19 @@ func (s *Service) CreateSecret(ttl time.Duration, content string) (string, error
 	}
 
 	if err = s.repo.SaveSecret(secret); err != nil {
-		return "", fmt.Errorf("create secret: %w", err)
+		return nil, fmt.Errorf("create secret: %w", err)
 	}
 
-	return token, nil
+	return secret, nil
 }
 
-func (s *Service) RevealSecret(token string) (string, error) {
+func (s *Service) RevealSecret(token string) (*Secret, error) {
 	secret, err := s.repo.ConsumeSecretByToken(token, s.now())
 	if err != nil {
-		return "", fmt.Errorf("reveal secret: %w", err)
+		return nil, fmt.Errorf("reveal secret: %w", err)
 	}
 
-	return secret.Content, nil
+	return secret, nil
 }
 
 func generateToken() (string, error) {
