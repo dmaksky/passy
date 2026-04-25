@@ -87,6 +87,10 @@ Loop:
 }
 
 func (s *MemoryStorage) SaveSecret(secret *secret.Secret) error {
+	if secret == nil {
+		return ErrNilSecret
+	}
+
 	req := &request{
 		requestType: createRequest,
 		token: secret.Token,
@@ -97,7 +101,7 @@ func (s *MemoryStorage) SaveSecret(secret *secret.Secret) error {
 
 	select {
 	case <-s.shutdown:
-		return ErrMemoryStorageClosed
+		return ErrClosed
 	case s.requests <- req:
 	}
 
@@ -116,7 +120,7 @@ func (s *MemoryStorage) ConsumeByToken(token string, now time.Time) (*secret.Sec
 
 	select {
 	case <-s.shutdown:
-		return nil, ErrMemoryStorageClosed
+		return nil, ErrClosed
 	case s.requests <- req:
 	}
 
