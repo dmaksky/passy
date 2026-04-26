@@ -22,7 +22,7 @@ var Index = `
                     id="secret-creation-form"
                     hx-post="/secret"
                     hx-target="#secret-creation"
-                    hx-swap="outerHTML"
+                    hx-swap="innerHTML"
                 >
                     <div class="text-contents">
                         <label for="secret-content">Secret</label>
