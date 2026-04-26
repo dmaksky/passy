@@ -154,7 +154,7 @@ func TestSaveSecret(t *testing.T) {
 	}
 }
 
-func TestConsumeByToken(t *testing.T) {
+func TestConsumeSecretByToken(t *testing.T) {
 	type Input struct {
 		token string
 		now time.Time
@@ -287,12 +287,12 @@ func TestConsumeByToken(t *testing.T) {
 				memo.Close()
 			}
 
-			secret, err := memo.ConsumeByToken(tt.input.token, tt.input.now)
+			secret, err := memo.ConsumeSecretByToken(tt.input.token, tt.input.now)
 
 			if !errors.Is(err, tt.want.err) ||
 				(secret == nil) != (tt.want.secret == nil) ||
 				(secret != nil && (*secret != *tt.want.secret)) {
-				t.Errorf("Storage.ConsumeByToken(%v) = %v, %v, want %v, %v",
+				t.Errorf("Storage.ConsumeSecretByToken(%v) = %v, %v, want %v, %v",
 					tt.input, secret, err,
 					tt.want.secret, tt.want.err,
 				)
@@ -387,11 +387,11 @@ func TestSecretTransitions(t *testing.T) {
 			prepareStorage(memo, tt.initSecrets)
 
 			for i := range 2 {
-				secret, err := memo.ConsumeByToken(tt.input.token, tt.input.now)
+				secret, err := memo.ConsumeSecretByToken(tt.input.token, tt.input.now)
 				if !errors.Is(err, tt.want.errors[i]) ||
 					(secret == nil) != (tt.want.secrets[i] == nil) ||
 					(secret != nil && (*secret != *tt.want.secrets[i])) {
-					t.Errorf("%d. Storage.ConsumeByToken(%v) = %v, %v, want %v, %v",
+					t.Errorf("%d. Storage.ConsumeSecretByToken(%v) = %v, %v, want %v, %v",
 						i, tt.input.token, secret, err,
 						tt.want.secrets[i], tt.want.errors[i],
 					)

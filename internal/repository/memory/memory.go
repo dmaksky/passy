@@ -109,7 +109,7 @@ func (s *MemoryStorage) SaveSecret(secret *secret.Secret) error {
 	return resp.err
 }
 
-func (s *MemoryStorage) ConsumeByToken(token string, now time.Time) (*secret.Secret, error) {
+func (s *MemoryStorage) ConsumeSecretByToken(token string, now time.Time) (*secret.Secret, error) {
 	req := &request{
 		requestType: readRequest,
 		token: token,
