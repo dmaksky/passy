@@ -7,7 +7,7 @@ var SecretPage = `
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <title>passy</title>
-        <link href="style.css" rel="stylesheet" />
+        <link href="/static/style.css" rel="stylesheet" />
         <script src="https://cdn.jsdelivr.net/npm/htmx.org@2.0.10/dist/htmx.min.js" integrity="sha384-H5SrcfygHmAuTDZphMHqBJLc3FhssKjG7w/CeCpFReSfwBWDTKpkzPP8c+cLsK+V" crossorigin="anonymous"></script>
     </head>
     <body>

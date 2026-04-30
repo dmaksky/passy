@@ -1,8 +1,8 @@
 package main
 
 import (
-	"net/http"
 	"log"
+	"net/http"
 
 	"github.com/dmaksky/passy/internal/repository/memory"
 	"github.com/dmaksky/passy/internal/secret"
@@ -15,6 +15,9 @@ func main() {
 	srv := secret.NewService(repo)
 	h := web.NewHandler(srv, nil)
 	mux := http.NewServeMux()
+	staticHandler := http.StripPrefix("/static/", http.FileServer(http.Dir("static")))
+	mux.Handle("GET /static/", staticHandler)
+	mux.Handle("HEAD /static/", staticHandler)
 	h.RegisterRoutes(mux)
 	log.Println("listening on :8080")
 	if err := http.ListenAndServe(":8080", mux); err != nil {
